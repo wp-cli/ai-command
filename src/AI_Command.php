@@ -57,7 +57,7 @@ class AI_Command extends WP_CLI_Command {
 	 * : The prompt to send to the AI.
 	 *
 	 * [--model=<models>]
-	 * : Comma-separated list of models in order of preference. Format: "provider,model" (e.g., "openai,gpt-4" or "openai,gpt-4,anthropic,claude-3").
+	 * : Comma-separated list of models in order of preference. Format: "provider,model" pairs (e.g., "openai,gpt-4" or "openai,gpt-4,anthropic,claude-3"). "provider:model" (e.g., "openai:gpt-4,anthropic:claude-3") is also accepted.
 	 *
 	 * [--provider=<provider>]
 	 * : Specific AI provider to use (e.g., "openai", "anthropic", "google").
@@ -143,18 +143,7 @@ class AI_Command extends WP_CLI_Command {
 			}
 
 			if ( isset( $assoc_args['model'] ) ) {
-				// Models should be in pairs: provider:model,provider:model,...
-				// Convert to array of [provider, model] pairs.
-				$model_preferences = explode( ',', $assoc_args['model'] );
-				foreach ( $model_preferences as $key => $value ) {
-					$value = explode( ':', $value );
-
-					$entries[ $key ] = $value;
-
-					if ( count( $value ) !== 2 ) {
-						WP_CLI::error( 'Model must be in format "provider:model" pairs (e.g., "openai:gpt-4" or "openai:gpt-4,anthropic:claude-3").' );
-					}
-				}
+				$model_preferences = $this->parse_model_preferences( $assoc_args['model'] );
 
 				$builder = $builder->using_model_preference( ...$model_preferences );
 			}
@@ -368,6 +357,37 @@ class AI_Command extends WP_CLI_Command {
 		} catch ( \Exception $e ) {
 			WP_CLI::error( 'Status check failed: ' . $e->getMessage() );
 		}
+	}
+
+	/**
+	 * Parses the --model value into [provider, model] pairs.
+	 *
+	 * Accepts either "provider,model,provider,model" or "provider:model,provider:model".
+	 *
+	 * @param string $value The --model value.
+	 * @return array<int, array{0: string, 1: string}> List of [provider, model] pairs.
+	 */
+	private function parse_model_preferences( $value ) {
+		$items = array_map( 'trim', explode( ',', $value ) );
+
+		if ( false !== strpos( $value, ':' ) ) {
+			$pairs = array_map(
+				static function ( $item ) {
+					return explode( ':', $item );
+				},
+				$items
+			);
+		} else {
+			$pairs = array_chunk( $items, 2 );
+		}
+
+		foreach ( $pairs as $pair ) {
+			if ( 2 !== count( $pair ) || '' === $pair[0] || '' === $pair[1] ) {
+				WP_CLI::error( 'Model must be in format "provider,model" pairs (e.g., "openai,gpt-4" or "openai,gpt-4,anthropic,claude-3").' );
+			}
+		}
+
+		return $pairs;
 	}
 
 	/**

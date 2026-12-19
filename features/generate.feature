@@ -47,7 +47,7 @@ Feature: Generate AI content
           public function metadata(): ModelMetadata {
               return new ModelMetadata(
                   $this->id,
-                  'WP-CLI Mock Model',
+                  $this->id,
                   // Supported capabilities.
                   [
                       CapabilityEnum::textGeneration(),
@@ -184,6 +184,7 @@ Feature: Generate AI content
                   public function listModelMetadata(): array {
                       return [
                           ( new WP_CLI_Mock_Model( 'wp-cli-mock-model' ) )->metadata(),
+                          ( new WP_CLI_Mock_Model( 'wp-cli-mock-model-2' ) )->metadata(),
                       ];
                   }
 
@@ -221,6 +222,51 @@ Feature: Generate AI content
   Scenario: Generate command validates model format
     When I try `wp ai generate text "Test prompt" --model=invalidformat`
     Then the return code should be 1
+
+  @require-wp-7.0
+  Scenario: Generate command validates model pairs
+    When I try `wp ai generate text "Test prompt" --model=wp-cli-mock-provider,wp-cli-mock-model,extra`
+    Then the return code should be 1
+    And STDERR should contain:
+      """
+      Model must be in format "provider,model" pairs
+      """
+
+  @require-wp-7.0
+  Scenario: Generate command uses the first model by default
+    When I try `wp ai generate text "Test prompt" --debug=ai`
+    Then the return code should be 0
+    And STDERR should contain:
+      """
+      Model used: wp-cli-mock-model (WP-CLI Mock Provider)
+      """
+
+  @require-wp-7.0
+  Scenario: Generate command uses the model given as provider,model
+    When I try `wp ai generate text "Test prompt" --model=wp-cli-mock-provider,wp-cli-mock-model-2 --debug=ai`
+    Then the return code should be 0
+    And STDERR should contain:
+      """
+      Model used: wp-cli-mock-model-2 (WP-CLI Mock Provider)
+      """
+
+  @require-wp-7.0
+  Scenario: Generate command uses the model given as provider:model
+    When I try `wp ai generate text "Test prompt" --model=wp-cli-mock-provider:wp-cli-mock-model-2 --debug=ai`
+    Then the return code should be 0
+    And STDERR should contain:
+      """
+      Model used: wp-cli-mock-model-2 (WP-CLI Mock Provider)
+      """
+
+  @require-wp-7.0
+  Scenario: Generate command skips an unavailable model preference
+    When I try `wp ai generate text "Test prompt" --model=wp-cli-mock-provider,missing-model,wp-cli-mock-provider,wp-cli-mock-model-2 --debug=ai`
+    Then the return code should be 0
+    And STDERR should contain:
+      """
+      Model used: wp-cli-mock-model-2 (WP-CLI Mock Provider)
+      """
 
   @require-wp-7.0
   Scenario: Generate command validates max-tokens
