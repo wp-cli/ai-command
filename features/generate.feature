@@ -174,7 +174,7 @@ Feature: Generate AI content
           public static function availability(): ProviderAvailabilityInterface {
               return new class() implements ProviderAvailabilityInterface {
                   public function isConfigured(): bool {
-                      return true;
+                      return ! defined( 'WP_CLI_MOCK_PROVIDER_UNCONFIGURED' );
                   }
               };
           }
@@ -333,6 +333,49 @@ Feature: Generate AI content
     And STDERR should contain:
       """
       Warning: None of the requested models are available. Used wp-cli-mock-provider:wp-cli-mock-model instead.
+      """
+
+  @require-wp-7.0
+  Scenario: Generate text reports the credentials hint when no provider is configured
+    Given a wp-content/mu-plugins/unconfigure-provider.php file:
+      """
+      <?php
+      define( 'WP_CLI_MOCK_PROVIDER_UNCONFIGURED', true );
+      """
+
+    When I try `wp ai generate text "Test prompt"`
+    Then the return code should be 1
+    And STDERR should contain:
+      """
+      Text generation is not supported. Make sure AI provider credentials are configured.
+      """
+
+  @require-wp-7.0
+  Scenario: Generate image reports the credentials hint when no provider is configured
+    Given a wp-content/mu-plugins/unconfigure-provider.php file:
+      """
+      <?php
+      define( 'WP_CLI_MOCK_PROVIDER_UNCONFIGURED', true );
+      """
+
+    When I try `wp ai generate image "Test prompt"`
+    Then the return code should be 1
+    And STDERR should contain:
+      """
+      Image generation is not supported. Make sure AI provider credentials are configured.
+      """
+
+  @require-wp-7.0
+  Scenario: Generate text reports an invalid image data URI
+    When I try `wp ai generate text "Test prompt" --image="data:image/png;base64,@@@"`
+    Then the return code should be 1
+    And STDERR should contain:
+      """
+      Invalid data URI
+      """
+    And STDERR should not contain:
+      """
+      credentials
       """
 
   @require-wp-7.0

@@ -361,6 +361,24 @@ class AI_Command extends WP_CLI_Command {
 	}
 
 	/**
+	 * Exits with the message from a generation error.
+	 *
+	 * When no model supports the request, a hint about provider credentials is added.
+	 * Any other error is reported as is.
+	 *
+	 * @param \WP_Error $error       The error returned by the prompt builder.
+	 * @param string    $unsupported Message to use when no model supports the request.
+	 * @return never
+	 */
+	private function error_from_wp_error( $error, $unsupported ) {
+		if ( 0 === strpos( $error->get_error_message(), 'No models found' ) ) {
+			WP_CLI::error( $unsupported . ' Make sure AI provider credentials are configured.' );
+		}
+
+		WP_CLI::error( $error );
+	}
+
+	/**
 	 * Parses the --model value into a list of model preferences.
 	 *
 	 * Each comma-separated item is either "provider:model", split at the first
@@ -438,14 +456,10 @@ class AI_Command extends WP_CLI_Command {
 	private function generate_text( $builder, $assoc_args, $model_preferences = [] ) {
 		$format = $assoc_args['format'] ?? 'text';
 
-		if ( ! $builder->is_supported_for_text_generation() ) {
-			WP_CLI::error( 'Text generation is not supported. Make sure AI provider credentials are configured.' );
-		}
-
 		$text = $builder->generate_text_result();
 
 		if ( is_wp_error( $text ) ) {
-			WP_CLI::error( $text );
+			$this->error_from_wp_error( $text, 'Text generation is not supported.' );
 		}
 
 		$this->warn_if_preference_unmatched( $text, $model_preferences );
@@ -484,10 +498,6 @@ class AI_Command extends WP_CLI_Command {
 	 * @return void
 	 */
 	private function generate_image( $builder, $assoc_args, $model_preferences = [] ) {
-		if ( ! $builder->is_supported_for_image_generation() ) {
-			WP_CLI::error( 'Image generation is not supported. Make sure AI provider credentials are configured.' );
-		}
-
 		if ( ! empty( $assoc_args['stdout'] ) && ! empty( $assoc_args['dir'] ) ) {
 			WP_CLI::error( '--stdout and --destination-file cannot be used together.' );
 		}
@@ -504,7 +514,7 @@ class AI_Command extends WP_CLI_Command {
 		$image_result = $builder->generate_image_result();
 
 		if ( is_wp_error( $image_result ) ) {
-			WP_CLI::error( $image_result );
+			$this->error_from_wp_error( $image_result, 'Image generation is not supported.' );
 		}
 
 		$this->warn_if_preference_unmatched( $image_result, $model_preferences );
