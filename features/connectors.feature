@@ -88,8 +88,7 @@ Feature: List and get AI connectors
       {"id":"openai","name":"OpenAI","description":"Text and image generation with GPT and Dall-E.","status":"uninstalled","credentials_url":"https://platform.openai.com/api-keys","api_key":""}
       """
 
-  # TODO: Depends on https://core.trac.wordpress.org/ticket/64819.
-  @require-wp-7.0 @broken
+  @require-wp-7.0
   Scenario: Get a connector shows masked API key and connected status when set
     Given these installed and active plugins:
       """
@@ -104,11 +103,41 @@ Feature: List and get AI connectors
     When I run `wp connectors get openai --format=json`
     Then STDOUT should contain:
       """
-      "status": "connected"
+      "status":"connected"
       """
     And STDOUT should contain:
       """
-      "api_key": "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u20226789"
+      "api_key":"\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u20226789"
+      """
+    And STDOUT should not contain:
+      """
+      sk-test123456789
+      """
+
+  @require-wp-7.0
+  Scenario: Get a connector shows masked API key and connected status when set by a constant
+    Given these installed and active plugins:
+      """
+      ai-provider-for-openai
+      """
+    And a wp-content/mu-plugins/openai-key.php file:
+      """
+      <?php
+      define( 'OPENAI_API_KEY', 'sk-const-abcdef123456' );
+      """
+
+    When I run `wp connectors get openai --format=json`
+    Then STDOUT should contain:
+      """
+      "status":"connected"
+      """
+    And STDOUT should contain:
+      """
+      "api_key":"\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u20223456"
+      """
+    And STDOUT should not contain:
+      """
+      sk-const-abcdef123456
       """
 
   @require-wp-7.0

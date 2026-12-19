@@ -166,16 +166,14 @@ class Connectors_Command extends WP_CLI_Command {
 
 		$item = $this->build_connector_item( $connector_id, $connector );
 
-		// Retrieve and append the (possibly masked) API key.
+		// Retrieve and append the masked API key.
 		$auth    = is_array( $connector['authentication'] ) ? $connector['authentication'] : array();
 		$method  = isset( $auth['method'] ) && is_string( $auth['method'] ) ? $auth['method'] : '';
 		$setting = isset( $auth['setting_name'] ) && is_string( $auth['setting_name'] ) ? $auth['setting_name'] : '';
 
 		$api_key = '';
 		if ( 'api_key' === $method && '' !== $setting ) {
-			// The option_* filter registered by WP core masks the value automatically.
-			$raw     = get_option( $setting, '' );
-			$api_key = is_string( $raw ) ? $raw : '';
+			$api_key = $this->mask_api_key( $this->get_api_key( $auth ) );
 		}
 
 		$item['api_key'] = $api_key;
@@ -225,12 +223,8 @@ class Connectors_Command extends WP_CLI_Command {
 		$method      = isset( $auth['method'] ) && is_string( $auth['method'] ) ? $auth['method'] : '';
 		$setting     = isset( $auth['setting_name'] ) && is_string( $auth['setting_name'] ) ? $auth['setting_name'] : '';
 
-		if ( 'api_key' === $method && '' !== $setting ) {
-			// The option_* filter registered by WP core masks the value automatically.
-			$raw = get_option( $setting, '' );
-			if ( is_string( $raw ) && '' !== $raw ) {
-				return 'connected';
-			}
+		if ( 'api_key' === $method && '' !== $setting && '' !== $this->get_api_key( $auth ) ) {
+			return 'connected';
 		}
 
 		if ( ! $plugin_file || is_plugin_active( $plugin_file ) ) {
@@ -244,6 +238,59 @@ class Connectors_Command extends WP_CLI_Command {
 		}
 
 		return 'uninstalled';
+	}
+
+	/**
+	 * Returns the raw API key for a connector, from the environment, a constant or the database.
+	 *
+	 * Follows the same order as WordPress core: environment variable, PHP constant, option.
+	 *
+	 * @param mixed[] $auth The connector authentication settings.
+	 * @return string The key, or an empty string when none is set.
+	 */
+	private function get_api_key( array $auth ): string {
+		$setting       = isset( $auth['setting_name'] ) && is_string( $auth['setting_name'] ) ? $auth['setting_name'] : '';
+		$env_var_name  = isset( $auth['env_var_name'] ) && is_string( $auth['env_var_name'] ) ? $auth['env_var_name'] : '';
+		$constant_name = isset( $auth['constant_name'] ) && is_string( $auth['constant_name'] ) ? $auth['constant_name'] : '';
+
+		if ( '' !== $env_var_name ) {
+			$env_value = getenv( $env_var_name );
+			if ( false !== $env_value && '' !== $env_value ) {
+				return $env_value;
+			}
+		}
+
+		if ( '' !== $constant_name && defined( $constant_name ) ) {
+			$const_value = constant( $constant_name );
+			if ( is_string( $const_value ) && '' !== $const_value ) {
+				return $const_value;
+			}
+		}
+
+		if ( '' === $setting ) {
+			return '';
+		}
+
+		$raw = get_option( $setting, '' );
+		return is_string( $raw ) ? $raw : '';
+	}
+
+	/**
+	 * Masks an API key, showing only the last 4 characters, like the REST API does.
+	 *
+	 * @param string $key The raw API key.
+	 * @return string The masked key.
+	 */
+	private function mask_api_key( string $key ): string {
+		if ( function_exists( '_wp_connectors_mask_api_key' ) ) {
+			return _wp_connectors_mask_api_key( $key );
+		}
+
+		if ( strlen( $key ) <= 4 ) {
+			return $key;
+		}
+
+		return str_repeat( "\u{2022}", min( strlen( $key ) - 4, 16 ) ) . substr( $key, -4 );
 	}
 
 	/**
