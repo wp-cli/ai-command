@@ -289,6 +289,32 @@ Feature: Generate AI content
       """
 
   @require-wp-7.0
+  Scenario: Generates image to STDOUT without extra bytes
+    When I run `wp ai generate image "Test prompt" --stdout | wc -c | tr -d ' '`
+    Then STDOUT should be:
+      """
+      68
+      """
+
+  @require-wp-7.0
+  Scenario: Generates image to STDOUT with --quiet
+    When I run `wp ai generate image "Test prompt" --stdout --quiet | wc -c | tr -d ' '`
+    Then STDOUT should be:
+      """
+      68
+      """
+
+  @require-wp-7.0
+  Scenario: Generate image rejects --stdout with --destination-file
+    When I try `wp ai generate image "Test prompt" --stdout --destination-file=out.png`
+    Then the return code should be 1
+    And STDERR should contain:
+      """
+      --stdout and --destination-file cannot be used together.
+      """
+    And the out.png file should not exist
+
+  @require-wp-7.0
   Scenario: Generates image with a local image file
     Given a test-image.png file:
       """

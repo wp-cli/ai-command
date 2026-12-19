@@ -427,7 +427,7 @@ class AI_Command extends WP_CLI_Command {
 			WP_CLI::error( 'Image generation is not supported. Make sure AI provider credentials are configured.' );
 		}
 
-		if ( ! empty( $assoc_args['stdout'] ) && ! empty( $assoc_args['dir'] ) ) {
+		if ( ! empty( $assoc_args['stdout'] ) && isset( $assoc_args['destination-file'] ) ) {
 			WP_CLI::error( '--stdout and --destination-file cannot be used together.' );
 		}
 
@@ -488,7 +488,8 @@ class AI_Command extends WP_CLI_Command {
 				WP_CLI::error( 'Invalid base64 image data format.' );
 			}
 
-			WP_CLI::log( $image_data );
+			// Write the raw bytes: log() adds a newline and is silenced by --quiet.
+			fwrite( STDOUT, $image_data );
 		} else {
 			WP_CLI::line( (string) $image_file->getDataUri() );
 		}
