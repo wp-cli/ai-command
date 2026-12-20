@@ -347,7 +347,11 @@ Feature: Generate AI content
     Then the return code should be 1
     And STDERR should contain:
       """
-      Text generation is not supported. Make sure AI provider credentials are configured.
+      No models found
+      """
+    And STDERR should contain:
+      """
+      Make sure AI provider credentials are configured.
       """
 
   @require-wp-7.0
@@ -362,7 +366,11 @@ Feature: Generate AI content
     Then the return code should be 1
     And STDERR should contain:
       """
-      Image generation is not supported. Make sure AI provider credentials are configured.
+      No models found
+      """
+    And STDERR should contain:
+      """
+      Make sure AI provider credentials are configured.
       """
 
   @require-wp-7.0

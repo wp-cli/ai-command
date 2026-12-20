@@ -363,16 +363,15 @@ class AI_Command extends WP_CLI_Command {
 	/**
 	 * Exits with the message from a generation error.
 	 *
-	 * When no model supports the request, a hint about provider credentials is added.
-	 * Any other error is reported as is.
+	 * When no model supports the request, a hint about provider credentials is added
+	 * after the message from core. Any other error is reported as is.
 	 *
-	 * @param \WP_Error $error       The error returned by the prompt builder.
-	 * @param string    $unsupported Message to use when no model supports the request.
+	 * @param \WP_Error $error The error returned by the prompt builder.
 	 * @return never
 	 */
-	private function error_from_wp_error( $error, $unsupported ) {
+	private function error_from_wp_error( $error ) {
 		if ( 0 === strpos( $error->get_error_message(), 'No models found' ) ) {
-			WP_CLI::error( $unsupported . ' Make sure AI provider credentials are configured.' );
+			WP_CLI::error( $error->get_error_message() . ' Make sure AI provider credentials are configured.' );
 		}
 
 		WP_CLI::error( $error );
@@ -459,7 +458,7 @@ class AI_Command extends WP_CLI_Command {
 		$text = $builder->generate_text_result();
 
 		if ( is_wp_error( $text ) ) {
-			$this->error_from_wp_error( $text, 'Text generation is not supported.' );
+			$this->error_from_wp_error( $text );
 		}
 
 		$this->warn_if_preference_unmatched( $text, $model_preferences );
@@ -514,7 +513,7 @@ class AI_Command extends WP_CLI_Command {
 		$image_result = $builder->generate_image_result();
 
 		if ( is_wp_error( $image_result ) ) {
-			$this->error_from_wp_error( $image_result, 'Image generation is not supported.' );
+			$this->error_from_wp_error( $image_result );
 		}
 
 		$this->warn_if_preference_unmatched( $image_result, $model_preferences );
