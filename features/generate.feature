@@ -305,6 +305,15 @@ Feature: Generate AI content
       """
 
   @require-wp-7.0
+  Scenario: Generates image to STDOUT when called through runcommand
+    When I run `wp eval '$output = WP_CLI::runcommand( "ai generate image prompt --stdout", array( "launch" => false, "return" => true ) ); echo "length:" . strlen( $output ) . "\n"; echo "png:" . ( 0 === strpos( $output, "\x89PNG" ) ? "yes" : "no" );'`
+    Then STDOUT should be:
+      """
+      length:68
+      png:yes
+      """
+
+  @require-wp-7.0
   Scenario: Generate image rejects --stdout with --destination-file
     When I try `wp ai generate image "Test prompt" --stdout --destination-file=out.png`
     Then the return code should be 1
