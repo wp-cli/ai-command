@@ -57,7 +57,7 @@ class AI_Command extends WP_CLI_Command {
 	 * : The prompt to send to the AI.
 	 *
 	 * [--model=<models>]
-	 * : Comma-separated list of models in order of preference. Format: "provider,model" pairs (e.g., "openai,gpt-4" or "openai,gpt-4,anthropic,claude-3"). "provider:model" (e.g., "openai:gpt-4,anthropic:claude-3") is also accepted.
+	 * : Comma-separated list of models in order of preference. Each item is either "provider:model" (e.g., "openai:gpt-4") or just a model ID (e.g., "gpt-4"), which any provider offering that model can match. Example: "openai:gpt-4,anthropic:claude-3". Only the first colon separates the provider from the model, so model IDs may contain colons (e.g., "ollama:llama3.2:3b"). A warning is shown if none of the requested models is available.
 	 *
 	 * [--provider=<provider>]
 	 * : Specific AI provider to use (e.g., "openai", "anthropic", "google").
@@ -107,7 +107,7 @@ class AI_Command extends WP_CLI_Command {
 	 *     $ wp ai generate text "Write a story" --top-p=0.9 --top-k=40
 	 *
 	 *     # Generate with model preferences
-	 *     $ wp ai generate text "Write a haiku" --model=openai,gpt-4,anthropic,claude-3
+	 *     $ wp ai generate text "Write a haiku" --model=openai:gpt-4,anthropic:claude-3
 	 *
 	 *     # Generate with system instruction
 	 *     $ wp ai generate text "Explain AI" --system-instruction="Explain as if to a 5-year-old"
@@ -136,7 +136,8 @@ class AI_Command extends WP_CLI_Command {
 		}
 
 		try {
-			$builder = wp_ai_client_prompt( $prompt );
+			$builder           = wp_ai_client_prompt( $prompt );
+			$model_preferences = [];
 
 			if ( isset( $assoc_args['provider'] ) ) {
 				$builder = $builder->using_provider( $assoc_args['provider'] );
@@ -184,12 +185,12 @@ class AI_Command extends WP_CLI_Command {
 				if ( isset( $assoc_args['image'] ) ) {
 					$builder = $this->with_image_input( $builder, $assoc_args['image'] );
 				}
-				$this->generate_text( $builder, $assoc_args );
+				$this->generate_text( $builder, $assoc_args, $model_preferences );
 			} elseif ( 'image' === $type ) {
 				if ( isset( $assoc_args['image'] ) ) {
 					$builder = $this->with_image_input( $builder, $assoc_args['image'] );
 				}
-				$this->generate_image( $builder, $assoc_args );
+				$this->generate_image( $builder, $assoc_args, $model_preferences );
 			}
 		} catch ( \Exception $e ) {
 			WP_CLI::error( 'AI generation failed: ' . $e->getMessage() );
@@ -360,44 +361,81 @@ class AI_Command extends WP_CLI_Command {
 	}
 
 	/**
-	 * Parses the --model value into [provider, model] pairs.
+	 * Parses the --model value into a list of model preferences.
 	 *
-	 * Accepts either "provider,model,provider,model" or "provider:model,provider:model".
+	 * Each comma-separated item is either "provider:model", split at the first
+	 * colon only so that model IDs may contain colons, or a bare model ID.
 	 *
 	 * @param string $value The --model value.
-	 * @return array<int, array{0: string, 1: string}> List of [provider, model] pairs.
+	 * @return array<int, string|array{0: string, 1: string}> List of model IDs and [provider, model] pairs.
 	 */
 	private function parse_model_preferences( $value ) {
-		$items = array_map( 'trim', explode( ',', $value ) );
+		$preferences = [];
 
-		if ( false !== strpos( $value, ':' ) ) {
-			$pairs = array_map(
-				static function ( $item ) {
-					return explode( ':', $item );
-				},
-				$items
-			);
-		} else {
-			$pairs = array_chunk( $items, 2 );
+		foreach ( explode( ',', $value ) as $item ) {
+			$item = trim( $item );
+
+			if ( false === strpos( $item, ':' ) ) {
+				if ( '' === $item ) {
+					WP_CLI::error( 'Model must not be empty. Use "provider:model" or a model ID (e.g., "openai:gpt-4" or "gpt-4").' );
+				}
+
+				$preferences[] = $item;
+				continue;
+			}
+
+			list( $provider, $model ) = explode( ':', $item, 2 );
+
+			$provider = trim( $provider );
+			$model    = trim( $model );
+
+			if ( '' === $provider || '' === $model ) {
+				WP_CLI::error( sprintf( 'Invalid model "%s". Use "provider:model" or a model ID (e.g., "openai:gpt-4" or "gpt-4").', $item ) );
+			}
+
+			$preferences[] = [ $provider, $model ];
 		}
 
-		foreach ( $pairs as $pair ) {
-			if ( 2 !== count( $pair ) || '' === $pair[0] || '' === $pair[1] ) {
-				WP_CLI::error( 'Model must be in format "provider,model" pairs (e.g., "openai,gpt-4" or "openai,gpt-4,anthropic,claude-3").' );
+		return $preferences;
+	}
+
+	/**
+	 * Warns when the result did not come from any of the requested models.
+	 *
+	 * @param \WordPress\AiClient\Results\DTO\GenerativeAiResult $result      The generation result.
+	 * @param array<int, string|array{0: string, 1: string}>        $preferences Model preferences from --model.
+	 * @return void
+	 */
+	private function warn_if_preference_unmatched( $result, $preferences ) {
+		if ( empty( $preferences ) ) {
+			return;
+		}
+
+		$provider_id = $result->getProviderMetadata()->getId();
+		$model_id    = $result->getModelMetadata()->getId();
+
+		foreach ( $preferences as $preference ) {
+			if ( is_array( $preference ) ) {
+				if ( $preference[0] === $provider_id && $preference[1] === $model_id ) {
+					return;
+				}
+			} elseif ( $preference === $model_id ) {
+				return;
 			}
 		}
 
-		return $pairs;
+		WP_CLI::warning( sprintf( 'None of the requested models are available. Used %s:%s instead.', $provider_id, $model_id ) );
 	}
 
 	/**
 	 * Generates text from the prompt builder.
 	 *
-	 * @param \WP_AI_Client_Prompt_Builder $builder    The prompt builder.
-	 * @param array{format: string}        $assoc_args Associative arguments.
+	 * @param \WP_AI_Client_Prompt_Builder                   $builder           The prompt builder.
+	 * @param array{format: string}                          $assoc_args        Associative arguments.
+	 * @param array<int, string|array{0: string, 1: string}> $model_preferences Model preferences from --model.
 	 * @return void
 	 */
-	private function generate_text( $builder, $assoc_args ) {
+	private function generate_text( $builder, $assoc_args, $model_preferences = [] ) {
 		$format = $assoc_args['format'] ?? 'text';
 
 		if ( ! $builder->is_supported_for_text_generation() ) {
@@ -409,6 +447,8 @@ class AI_Command extends WP_CLI_Command {
 		if ( is_wp_error( $text ) ) {
 			WP_CLI::error( $text );
 		}
+
+		$this->warn_if_preference_unmatched( $text, $model_preferences );
 
 		if ( 'json' === $format ) {
 			$json = json_encode( array( 'text' => $text->toText() ) );
@@ -438,11 +478,12 @@ class AI_Command extends WP_CLI_Command {
 	/**
 	 * Generates an image from the prompt builder.
 	 *
-	 * @param \WP_AI_Client_Prompt_Builder                    $builder    The prompt builder.
-	 * @param array{'destination-file': string, stdout: bool} $assoc_args Associative arguments.
+	 * @param \WP_AI_Client_Prompt_Builder                    $builder           The prompt builder.
+	 * @param array{'destination-file': string, stdout: bool} $assoc_args        Associative arguments.
+	 * @param array<int, string|array{0: string, 1: string}>  $model_preferences Model preferences from --model.
 	 * @return void
 	 */
-	private function generate_image( $builder, $assoc_args ) {
+	private function generate_image( $builder, $assoc_args, $model_preferences = [] ) {
 		if ( ! $builder->is_supported_for_image_generation() ) {
 			WP_CLI::error( 'Image generation is not supported. Make sure AI provider credentials are configured.' );
 		}
@@ -460,11 +501,15 @@ class AI_Command extends WP_CLI_Command {
 			}
 		}
 
-		$image_file = $builder->generate_image();
+		$image_result = $builder->generate_image_result();
 
-		if ( is_wp_error( $image_file ) ) {
-			WP_CLI::error( $image_file );
+		if ( is_wp_error( $image_result ) ) {
+			WP_CLI::error( $image_result );
 		}
+
+		$this->warn_if_preference_unmatched( $image_result, $model_preferences );
+
+		$image_file = $image_result->toImageFile();
 
 		if ( isset( $assoc_args['destination-file'] ) ) {
 			$output_path = $assoc_args['destination-file'];
