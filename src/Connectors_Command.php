@@ -4,6 +4,7 @@ namespace WP_CLI\AI;
 
 use WP_CLI;
 use WP_CLI_Command;
+use WordPress\AiClient\AiClient;
 
 /**
  * Lists and retrieves information about AI connectors.
@@ -211,6 +212,7 @@ class Connectors_Command extends WP_CLI_Command {
 	 * Returns the status of a connector.
 	 *
 	 * Possible values: 'connected', 'active', 'installed', 'uninstalled'.
+	 * An AI provider is 'connected' when it is registered and configured, as on the Connectors screen.
 	 *
 	 * @param string  $connector_id The connector ID.
 	 * @param mixed[] $connector    Connector settings from wp_get_connectors().
@@ -223,7 +225,7 @@ class Connectors_Command extends WP_CLI_Command {
 		$method      = isset( $auth['method'] ) && is_string( $auth['method'] ) ? $auth['method'] : '';
 		$setting     = isset( $auth['setting_name'] ) && is_string( $auth['setting_name'] ) ? $auth['setting_name'] : '';
 
-		if ( 'api_key' === $method && '' !== $setting && '' !== $this->get_api_key( $auth ) ) {
+		if ( 'api_key' === $method && '' !== $setting && $this->is_connected( $connector_id, $connector, $auth ) ) {
 			return 'connected';
 		}
 
@@ -238,6 +240,34 @@ class Connectors_Command extends WP_CLI_Command {
 		}
 
 		return 'uninstalled';
+	}
+
+	/**
+	 * Checks whether a connector counts as connected, the way the Connectors screen does.
+	 *
+	 * AI providers are connected when the provider is registered and configured.
+	 * Other connector types are connected when an API key is set.
+	 *
+	 * @param string  $connector_id The connector ID.
+	 * @param mixed[] $connector    Connector settings from wp_get_connectors().
+	 * @param mixed[] $auth         The connector authentication settings.
+	 * @return bool
+	 */
+	private function is_connected( string $connector_id, array $connector, array $auth ): bool {
+		if ( isset( $connector['type'] ) && 'ai_provider' === $connector['type'] ) {
+			if ( ! class_exists( AiClient::class ) ) {
+				return false;
+			}
+
+			try {
+				$registry = AiClient::defaultRegistry();
+				return $registry->hasProvider( $connector_id ) && $registry->isProviderConfigured( $connector_id );
+			} catch ( \Exception $e ) {
+				return false;
+			}
+		}
+
+		return '' !== $this->get_api_key( $auth );
 	}
 
 	/**

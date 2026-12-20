@@ -2,6 +2,28 @@ Feature: List and get AI connectors
 
   Background:
     Given a WP install
+    # The OpenAI provider checks the key with a request to its models endpoint. Answer it locally.
+    And a wp-content/mu-plugins/mock-openai-models.php file:
+      """
+      <?php
+      add_filter(
+        'pre_http_request',
+        function ( $pre, $args, $url ) {
+          if ( false === strpos( $url, 'api.openai.com/v1/models' ) ) {
+            return $pre;
+          }
+          return array(
+            'headers'  => array( 'content-type' => 'application/json' ),
+            'body'     => '{"object":"list","data":[{"id":"gpt-4o","object":"model"}]}',
+            'response' => array( 'code' => 200, 'message' => 'OK' ),
+            'cookies'  => array(),
+            'filename' => null,
+          );
+        },
+        10,
+        3
+      );
+      """
 
   @less-than-wp-7.0
   Scenario: Command not available on WP < 7.0
@@ -94,6 +116,7 @@ Feature: List and get AI connectors
       """
       ai-provider-for-openai
       """
+
     When I run `wp option update connectors_ai_openai_api_key sk-test123456789`
     Then STDOUT should contain:
       """
@@ -138,6 +161,45 @@ Feature: List and get AI connectors
     And STDOUT should not contain:
       """
       sk-const-abcdef123456
+      """
+
+  @require-wp-7.0
+  Scenario: Get a connector shows masked API key and connected status when set by an environment variable
+    Given these installed and active plugins:
+      """
+      ai-provider-for-openai
+      """
+
+    When I run `env OPENAI_API_KEY=sk-env-zzzzzzzzwxyz wp connectors get openai --format=json`
+    Then STDOUT should contain:
+      """
+      "status":"connected"
+      """
+    And STDOUT should contain:
+      """
+      "api_key":"\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022wxyz"
+      """
+    And STDOUT should not contain:
+      """
+      sk-env-zzzzzzzzwxyz
+      """
+
+  @require-wp-7.0
+  Scenario: A key without the provider plugin does not make the connector connected
+    When I run `env OPENAI_API_KEY=sk-env-zzzzzzzzwxyz wp connectors get openai --format=json`
+    Then STDOUT should contain:
+      """
+      "status":"uninstalled"
+      """
+    And STDOUT should contain:
+      """
+      "api_key":"\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022wxyz"
+      """
+
+    When I run `env OPENAI_API_KEY=sk-env-zzzzzzzzwxyz wp connectors list --status=connected --format=json`
+    Then STDOUT should not contain:
+      """
+      "id":"openai"
       """
 
   @require-wp-7.0
