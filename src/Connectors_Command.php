@@ -4,6 +4,7 @@ namespace WP_CLI\AI;
 
 use WP_CLI;
 use WP_CLI_Command;
+use WordPress\AiClient\AiClient;
 
 /**
  * Lists and retrieves information about AI connectors.
@@ -166,16 +167,14 @@ class Connectors_Command extends WP_CLI_Command {
 
 		$item = $this->build_connector_item( $connector_id, $connector );
 
-		// Retrieve and append the (possibly masked) API key.
+		// Retrieve and append the masked API key.
 		$auth    = is_array( $connector['authentication'] ) ? $connector['authentication'] : array();
 		$method  = isset( $auth['method'] ) && is_string( $auth['method'] ) ? $auth['method'] : '';
 		$setting = isset( $auth['setting_name'] ) && is_string( $auth['setting_name'] ) ? $auth['setting_name'] : '';
 
 		$api_key = '';
 		if ( 'api_key' === $method && '' !== $setting ) {
-			// The option_* filter registered by WP core masks the value automatically.
-			$raw     = get_option( $setting, '' );
-			$api_key = is_string( $raw ) ? $raw : '';
+			$api_key = $this->mask_api_key( $this->get_api_key( $auth ) );
 		}
 
 		$item['api_key'] = $api_key;
@@ -213,6 +212,7 @@ class Connectors_Command extends WP_CLI_Command {
 	 * Returns the status of a connector.
 	 *
 	 * Possible values: 'connected', 'active', 'installed', 'uninstalled'.
+	 * An AI provider is 'connected' when it is registered and configured, as on the Connectors screen.
 	 *
 	 * @param string  $connector_id The connector ID.
 	 * @param mixed[] $connector    Connector settings from wp_get_connectors().
@@ -225,12 +225,8 @@ class Connectors_Command extends WP_CLI_Command {
 		$method      = isset( $auth['method'] ) && is_string( $auth['method'] ) ? $auth['method'] : '';
 		$setting     = isset( $auth['setting_name'] ) && is_string( $auth['setting_name'] ) ? $auth['setting_name'] : '';
 
-		if ( 'api_key' === $method && '' !== $setting ) {
-			// The option_* filter registered by WP core masks the value automatically.
-			$raw = get_option( $setting, '' );
-			if ( is_string( $raw ) && '' !== $raw ) {
-				return 'connected';
-			}
+		if ( 'api_key' === $method && '' !== $setting && $this->is_connected( $connector_id, $connector, $auth ) ) {
+			return 'connected';
 		}
 
 		if ( ! $plugin_file || is_plugin_active( $plugin_file ) ) {
@@ -244,6 +240,87 @@ class Connectors_Command extends WP_CLI_Command {
 		}
 
 		return 'uninstalled';
+	}
+
+	/**
+	 * Checks whether a connector counts as connected, the way the Connectors screen does.
+	 *
+	 * AI providers are connected when the provider is registered and configured.
+	 * Other connector types are connected when an API key is set.
+	 *
+	 * @param string  $connector_id The connector ID.
+	 * @param mixed[] $connector    Connector settings from wp_get_connectors().
+	 * @param mixed[] $auth         The connector authentication settings.
+	 * @return bool
+	 */
+	private function is_connected( string $connector_id, array $connector, array $auth ): bool {
+		if ( isset( $connector['type'] ) && 'ai_provider' === $connector['type'] ) {
+			if ( ! class_exists( AiClient::class ) ) {
+				return false;
+			}
+
+			try {
+				$registry = AiClient::defaultRegistry();
+				return $registry->hasProvider( $connector_id ) && $registry->isProviderConfigured( $connector_id );
+			} catch ( \Exception $e ) {
+				return false;
+			}
+		}
+
+		return '' !== $this->get_api_key( $auth );
+	}
+
+	/**
+	 * Returns the raw API key for a connector, from the environment, a constant or the database.
+	 *
+	 * Follows the same order as WordPress core: environment variable, PHP constant, option.
+	 *
+	 * @param mixed[] $auth The connector authentication settings.
+	 * @return string The key, or an empty string when none is set.
+	 */
+	private function get_api_key( array $auth ): string {
+		$setting       = isset( $auth['setting_name'] ) && is_string( $auth['setting_name'] ) ? $auth['setting_name'] : '';
+		$env_var_name  = isset( $auth['env_var_name'] ) && is_string( $auth['env_var_name'] ) ? $auth['env_var_name'] : '';
+		$constant_name = isset( $auth['constant_name'] ) && is_string( $auth['constant_name'] ) ? $auth['constant_name'] : '';
+
+		if ( '' !== $env_var_name ) {
+			$env_value = getenv( $env_var_name );
+			if ( false !== $env_value && '' !== $env_value ) {
+				return $env_value;
+			}
+		}
+
+		if ( '' !== $constant_name && defined( $constant_name ) ) {
+			$const_value = constant( $constant_name );
+			if ( is_string( $const_value ) && '' !== $const_value ) {
+				return $const_value;
+			}
+		}
+
+		if ( '' === $setting ) {
+			return '';
+		}
+
+		$raw = get_option( $setting, '' );
+		return is_string( $raw ) ? $raw : '';
+	}
+
+	/**
+	 * Masks an API key, showing only the last 4 characters, like the REST API does.
+	 *
+	 * @param string $key The raw API key.
+	 * @return string The masked key.
+	 */
+	private function mask_api_key( string $key ): string {
+		if ( function_exists( '_wp_connectors_mask_api_key' ) ) {
+			return _wp_connectors_mask_api_key( $key );
+		}
+
+		if ( strlen( $key ) <= 4 ) {
+			return $key;
+		}
+
+		return str_repeat( "\u{2022}", min( strlen( $key ) - 4, 16 ) ) . substr( $key, -4 );
 	}
 
 	/**
