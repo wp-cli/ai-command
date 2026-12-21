@@ -100,7 +100,7 @@ wp ai generate <type> <prompt> [--model=<models>] [--provider=<provider>] [--tem
 		The prompt to send to the AI.
 
 	[--model=<models>]
-		Comma-separated list of models in order of preference. Format: "provider,model" (e.g., "openai,gpt-4" or "openai,gpt-4,anthropic,claude-3").
+		Comma-separated list of models in order of preference. Each item is either "provider:model" (e.g., "openai:gpt-4") or just a model ID (e.g., "gpt-4"), which any provider offering that model can match. Example: "openai:gpt-4,anthropic:claude-3". Only the first colon separates the provider from the model, so model IDs may contain colons (e.g., "ollama:llama3.2:3b"). A warning is shown if none of the requested models is available.
 
 	[--provider=<provider>]
 		Specific AI provider to use (e.g., "openai", "anthropic", "google").
@@ -150,7 +150,7 @@ wp ai generate <type> <prompt> [--model=<models>] [--provider=<provider>] [--tem
     $ wp ai generate text "Write a story" --top-p=0.9 --top-k=40
 
     # Generate with model preferences
-    $ wp ai generate text "Write a haiku" --model=openai,gpt-4,anthropic,claude-3
+    $ wp ai generate text "Write a haiku" --model=openai:gpt-4,anthropic:claude-3
 
     # Generate with system instruction
     $ wp ai generate text "Explain AI" --system-instruction="Explain as if to a 5-year-old"
