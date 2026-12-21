@@ -2,27 +2,12 @@ Feature: List and get AI connectors
 
   Background:
     Given a WP install
-    # The OpenAI provider checks the key with a request to its models endpoint. Answer it locally.
-    And a wp-content/mu-plugins/mock-openai-models.php file:
+    And that HTTP requests to https://api.openai.com/v1/models will respond with:
       """
-      <?php
-      add_filter(
-        'pre_http_request',
-        function ( $pre, $args, $url ) {
-          if ( false === strpos( $url, 'api.openai.com/v1/models' ) ) {
-            return $pre;
-          }
-          return array(
-            'headers'  => array( 'content-type' => 'application/json' ),
-            'body'     => '{"object":"list","data":[{"id":"gpt-4o","object":"model"}]}',
-            'response' => array( 'code' => 200, 'message' => 'OK' ),
-            'cookies'  => array(),
-            'filename' => null,
-          );
-        },
-        10,
-        3
-      );
+      HTTP/1.1 200
+      Content-Type: application/json
+
+      {"object":"list","data":[{"id":"gpt-4o","object":"model"}]}
       """
 
   @less-than-wp-7.0
