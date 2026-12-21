@@ -497,7 +497,7 @@ class AI_Command extends WP_CLI_Command {
 	 * @return void
 	 */
 	private function generate_image( $builder, $assoc_args, $model_preferences = [] ) {
-		if ( ! empty( $assoc_args['stdout'] ) && ! empty( $assoc_args['dir'] ) ) {
+		if ( ! empty( $assoc_args['stdout'] ) && isset( $assoc_args['destination-file'] ) ) {
 			WP_CLI::error( '--stdout and --destination-file cannot be used together.' );
 		}
 
