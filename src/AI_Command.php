@@ -448,7 +448,7 @@ class AI_Command extends WP_CLI_Command {
 	 * Generates text from the prompt builder.
 	 *
 	 * @param \WP_AI_Client_Prompt_Builder                   $builder           The prompt builder.
-	 * @param array{format: string}                          $assoc_args        Associative arguments.
+	 * @param array{format: string, ...}                     $assoc_args        Associative arguments.
 	 * @param array<int, string|array{0: string, 1: string}> $model_preferences Model preferences from --model.
 	 * @return void
 	 */
@@ -491,9 +491,9 @@ class AI_Command extends WP_CLI_Command {
 	/**
 	 * Generates an image from the prompt builder.
 	 *
-	 * @param \WP_AI_Client_Prompt_Builder                    $builder           The prompt builder.
-	 * @param array{'destination-file': string, stdout: bool} $assoc_args        Associative arguments.
-	 * @param array<int, string|array{0: string, 1: string}>  $model_preferences Model preferences from --model.
+	 * @param \WP_AI_Client_Prompt_Builder                         $builder           The prompt builder.
+	 * @param array{'destination-file': string, stdout: bool, ...} $assoc_args        Associative arguments.
+	 * @param array<int, string|array{0: string, 1: string}>       $model_preferences Model preferences from --model.
 	 * @return void
 	 */
 	private function generate_image( $builder, $assoc_args, $model_preferences = [] ) {
