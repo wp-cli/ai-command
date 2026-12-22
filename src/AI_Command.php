@@ -562,7 +562,8 @@ class AI_Command extends WP_CLI_Command {
 				WP_CLI::error( 'Invalid base64 image data format.' );
 			}
 
-			WP_CLI::log( $image_data );
+			// Output the raw bytes: log() adds a newline and is silenced by --quiet.
+			WP_CLI::line( $image_data, false );
 		} else {
 			WP_CLI::line( (string) $image_file->getDataUri() );
 		}
