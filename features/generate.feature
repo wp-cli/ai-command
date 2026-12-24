@@ -106,21 +106,20 @@ Feature: Generate AI content
           public function generateTextResult( array $prompt ): GenerativeAiResult {
               // throw new RuntimeException('No candidates were generated');
 
-              $modelMessage = new ModelMessage(
+              $model_message = new ModelMessage(
                   [
                       new MessagePart( 'This is mock-generated text' ),
                   ]
               );
-              $candidate = new Candidate(
-                  $modelMessage,
-                  FinishReasonEnum::stop(),
-                  42
+              $candidate     = new Candidate(
+                  $model_message,
+                  FinishReasonEnum::stop()
               );
-              $tokenUsage = new TokenUsage( 10, 42, 52 );
+              $token_usage   = new TokenUsage( 10, 42, 52 );
               return new GenerativeAiResult(
                   'result_123',
                   [ $candidate ],
-                  $tokenUsage,
+                  $token_usage,
                   $this->providerMetadata(),
                   $this->metadata(),
                   [ 'provider' => 'wp-cli-mock-provider' ]
@@ -134,7 +133,7 @@ Feature: Generate AI content
           public function generateImageResult( array $prompt ): GenerativeAiResult {
               // throw new RuntimeException('No candidates were generated');
 
-              $modelMessage = new ModelMessage(
+              $model_message = new ModelMessage(
                   [
                       new MessagePart(
                          // A base64-encoded 1x1 black PNG.
@@ -145,16 +144,15 @@ Feature: Generate AI content
                       ),
                   ]
               );
-              $candidate = new Candidate(
-                  $modelMessage,
-                  FinishReasonEnum::stop(),
-                  42
+              $candidate     = new Candidate(
+                  $model_message,
+                  FinishReasonEnum::stop()
               );
-              $tokenUsage = new TokenUsage( 10, 42, 52 );
+              $token_usage   = new TokenUsage( 10, 42, 52 );
               return new GenerativeAiResult(
                   'result_123',
                   [ $candidate ],
-                  $tokenUsage,
+                  $token_usage,
                   $this->providerMetadata(),
                   $this->metadata(),
                   [ 'provider' => 'wp-cli-mock-provider' ]
@@ -167,8 +165,8 @@ Feature: Generate AI content
               return new ProviderMetadata( 'wp-cli-mock-provider', 'WP-CLI Mock Provider', ProviderTypeEnum::cloud() );
           }
 
-          public static function model( string $modelId, ?ModelConfig $modelConfig = null ): ModelInterface {
-              return new WP_CLI_Mock_Model( $modelId );
+          public static function model( string $model_id, ?ModelConfig $model_config = null ): ModelInterface {
+              return new WP_CLI_Mock_Model( $model_id );
           }
 
           public static function availability(): ProviderAvailabilityInterface {
@@ -189,12 +187,12 @@ Feature: Generate AI content
                       ];
                   }
 
-                  public function hasModelMetadata( string $modelId ): bool {
+                  public function hasModelMetadata( string $model_id ): bool {
                       return true;
                   }
 
-                  public function getModelMetadata( string $modelId ): ModelMetadata {
-                      return WP_CLI_Mock_Provider::model( $modelId )->metadata();
+                  public function getModelMetadata( string $model_id ): ModelMetadata {
+                      return WP_CLI_Mock_Provider::model( $model_id )->metadata();
                   }
               };
           }
@@ -473,9 +471,15 @@ Feature: Generate AI content
     Given a check-stdout.php file:
       """
       <?php
-      $output = WP_CLI::runcommand( "ai generate image prompt --stdout", array( "launch" => false, "return" => true ) );
-      echo "length:" . strlen( $output ) . "\n";
-      echo "png:" . ( 0 === strpos( $output, "\x89PNG" ) ? "yes" : "no" );
+      $output = WP_CLI::runcommand(
+          'ai generate image prompt --stdout',
+          array(
+              'launch' => false,
+              'return' => true,
+          )
+      );
+      echo 'length:' . strlen( $output ) . "\n";
+      echo 'png:' . ( 0 === strpos( $output, "\x89PNG" ) ? 'yes' : 'no' );
       """
 
     When I run `wp eval-file check-stdout.php`
