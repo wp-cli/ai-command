@@ -1,0 +1,14 @@
+# Opts this package into the static analysis of the PHP blocks in its feature files.
+#
+# The defaults in `wp-cli/wp-cli-tests` (`phpstan/feature-files.neon`) are applied
+# first, so this file only needs to hold package-specific overrides.
+
+parameters:
+	ignoreErrors:
+		# These scenarios are tagged `@require-wp-7.0`, so the `wp_supports_ai`
+		# filter is always available when they run.
+		-
+			identifier: WPCompat.filterNotAvailable.wpsupportsai
+			paths:
+				- '*/generate.feature_L*.php'
+				- '*/is-supported.feature_L*.php'
